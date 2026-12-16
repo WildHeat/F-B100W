@@ -26,7 +26,8 @@ object PhoneSetup {
     }
 
     fun alarmLine(s: State): String =
-        if (s.exactAlarms) "Alarms: on time (alarm-clock alarm; a small alarm icon may show in the status bar)."
+        if (s.exactAlarms && s.isXiaomi) "Alarms: on time (alarm-clock alarm; a small alarm icon may show in the status bar)."
+        else if (s.exactAlarms) "Alarms: on time."
         else "Alarms: this Android version doesn't let the app set exact alarms, so listening may start late."
 
     /** The steps to follow, in order. Autostart can't be read by the app, so it's always listed. */

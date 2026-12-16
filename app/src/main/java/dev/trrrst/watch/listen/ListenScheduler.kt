@@ -141,12 +141,13 @@ object ListenScheduler {
         val at = w.start.toInstant().toEpochMilli()
         // No label: the service names the call time in the phone's clock when it starts, which
         // may differ from now if the phone's time zone changes in between (seen 2026-12-15).
-        val exact = setAlarm(app, at, alarmIntent(app, w, REQ_DAILY))
+        val kind = setAlarm(app, at, alarmIntent(app, w, REQ_DAILY))
         if (p.getLong(KEY_NEXT, 0L) != at) {
             p.edit().putLong(KEY_NEXT, at).apply()
             ListenLog(app).add(
                 "next listening: ${fmt(w.start)} to ${fmt(w.end)} (around the watch's sync at ${w.label})" +
-                    if (exact) "" else " - inexact alarm, this Android version needs extra permission for exact ones"
+                    if (kind == WakeAlarm.Kind.INEXACT) " - inexact alarm, this Android version needs extra permission for exact ones"
+                    else " (${WakeAlarm.describe(kind)})"
             )
         }
         return w
@@ -158,10 +159,10 @@ object ListenScheduler {
         val app = ctx.applicationContext
         val w = ListenSchedule.wakeTest(ZonedDateTime.now())
         val at = w.start.toInstant().toEpochMilli()
-        val exact = setAlarm(app, at, alarmIntent(app, w, REQ_WAKE_TEST, ListenSchedule.WAKE_TEST_LABEL))
+        val kind = setAlarm(app, at, alarmIntent(app, w, REQ_WAKE_TEST, ListenSchedule.WAKE_TEST_LABEL))
         ListenLog(app).add(
             "wake-up test set: listening ${fmt(w.start)} to ${fmt(w.end)}" +
-                if (exact) " (alarm-clock alarm)" else " (inexact alarm: exact ones aren't allowed on this phone)"
+                " (${WakeAlarm.describe(kind)})"
         )
         return w
     }
@@ -170,24 +171,33 @@ object ListenScheduler {
     fun exactAlarmsAllowed(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 31 || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    /** An alarm-clock alarm: the kind Android (and MIUI) holds back least, because it's
-     *  meant to wake people. It shows a small alarm icon. Falls back to an inexact alarm
-     *  where exact ones aren't allowed. Returns true if the alarm is exact. */
-    private fun setAlarm(app: Context, at: Long, pi: PendingIntent): Boolean {
+    /** Sets the wake-up alarm of the kind [WakeAlarm] picks: an alarm-clock alarm on Xiaomi
+     *  phones (MIUI holds it back least; it shows as the phone's next alarm), an exact alarm
+     *  elsewhere (on time, but doesn't take over the next-alarm display), and an inexact one
+     *  where exact ones aren't allowed. Returns the kind that was set. */
+    private fun setAlarm(app: Context, at: Long, pi: PendingIntent): WakeAlarm.Kind {
         val am = app.getSystemService(AlarmManager::class.java)
-        if (exactAlarmsAllowed(app)) {
-            val show = PendingIntent.getActivity(
-                app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
-            )
-            try {
-                am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
-                return true
-            } catch (e: SecurityException) {
-                ListenLog(app).add("Android refused the alarm-clock alarm, using an inexact one: $e")
+        val kind = WakeAlarm.kind(exactAlarmsAllowed(app), PhoneSetup.isXiaomi(Build.MANUFACTURER, Build.BRAND))
+        try {
+            when (kind) {
+                WakeAlarm.Kind.ALARM_CLOCK -> {
+                    val show = PendingIntent.getActivity(
+                        app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+                    )
+                    am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
+                    return kind
+                }
+                WakeAlarm.Kind.EXACT -> {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                    return kind
+                }
+                WakeAlarm.Kind.INEXACT -> Unit
             }
+        } catch (e: SecurityException) {
+            ListenLog(app).add("Android refused the ${WakeAlarm.describe(kind)}, using an inexact one: $e")
         }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        return false
+        return WakeAlarm.Kind.INEXACT
     }
 
     private fun alarmIntent(

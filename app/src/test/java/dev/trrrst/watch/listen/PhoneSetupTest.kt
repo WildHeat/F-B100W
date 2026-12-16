@@ -40,6 +40,9 @@ class PhoneSetupTest {
         assertTrue(PhoneSetup.batteryLine(state(opt = true)).contains("on"))
         assertTrue(PhoneSetup.alarmLine(state(opt = false)).startsWith("Alarms: on time"))
         assertTrue(PhoneSetup.alarmLine(state(opt = false, exact = false)).contains("late"))
+        // Only Xiaomi phones get the alarm-clock alarm, so only they are told about the icon.
+        assertTrue(PhoneSetup.alarmLine(state(opt = false)).contains("alarm icon"))
+        assertEquals("Alarms: on time.", PhoneSetup.alarmLine(state(opt = false, xiaomi = false)))
     }
 
     @Test fun noRawErrorsOrHexInAdvice() {
