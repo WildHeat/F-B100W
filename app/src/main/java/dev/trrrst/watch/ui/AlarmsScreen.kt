@@ -60,6 +60,7 @@ fun AlarmsScreen(vm: WatchViewModel) {
                                 .also { it[i] = it[i].copy(snooze = !a.snooze, oneTime = false) }
                         },
                         label = { Text("snooze") })
+                    Spacer(Modifier.width(6.dp))
                     Switch(
                         checked = a.enabled,
                         onCheckedChange = { on ->

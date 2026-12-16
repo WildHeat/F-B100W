@@ -81,9 +81,11 @@ fun SettingsScreen(vm: WatchViewModel, onExport: () -> Unit, onImport: () -> Uni
     var goal by remember(prof) { mutableStateOf(prof.stepGoal.toString()) }
     var height by remember(prof) { mutableStateOf(prof.height.toString()) }
     var weight by remember(prof) { mutableStateOf(prof.weight.toString()) }
-    var th by remember(timer) { mutableIntStateOf(timer[1].toInt()) }
-    var tm by remember(timer) { mutableIntStateOf(timer[2].toInt()) }
-    var ts by remember(timer) { mutableIntStateOf(timer[3].toInt()) }
+    // Text, not numbers: a field must be able to be empty while typing,
+    // otherwise deleting "3" shows "0" and typing "2" gives "20". Empty = 0 on save.
+    var th by remember(timer) { mutableStateOf(timer[1].toString()) }
+    var tm by remember(timer) { mutableStateOf(timer[2].toString()) }
+    var ts by remember(timer) { mutableStateOf(timer[3].toString()) }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -172,11 +174,17 @@ fun SettingsScreen(vm: WatchViewModel, onExport: () -> Unit, onImport: () -> Uni
         item { Text("Timer", style = MaterialTheme.typography.titleSmall) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumField("H", th.toString(), Modifier.weight(1f)) { th = it.toIntOrNull() ?: 0 }
-                NumField("M", tm.toString(), Modifier.weight(1f)) { tm = it.toIntOrNull() ?: 0 }
-                NumField("S", ts.toString(), Modifier.weight(1f)) { ts = it.toIntOrNull() ?: 0 }
+                NumField("H", th, Modifier.weight(1f), maxLen = 2) { th = it }
+                NumField("M", tm, Modifier.weight(1f), maxLen = 2) { tm = it }
+                NumField("S", ts, Modifier.weight(1f), maxLen = 2) { ts = it }
             }
-            Button(onClick = { vm.saveTimer(th, tm, ts) }, enabled = !vm.busy) { Text("Save timer") }
+            Button(onClick = {
+                vm.saveTimer(
+                    th.toIntOrNull() ?: 0,
+                    (tm.toIntOrNull() ?: 0).coerceAtMost(59),
+                    (ts.toIntOrNull() ?: 0).coerceAtMost(59)
+                )
+            }, enabled = !vm.busy) { Text("Save timer") }
         }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { Text("Appearance", style = MaterialTheme.typography.titleSmall) }
@@ -510,9 +518,12 @@ private fun ChoiceRow(label: String, options: List<String>, selected: Int, onSel
 }
 
 @Composable
-private fun NumField(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+private fun NumField(
+    label: String, value: String, modifier: Modifier = Modifier, maxLen: Int = 6,
+    onChange: (String) -> Unit
+) {
     OutlinedTextField(
-        value = value, onValueChange = { onChange(it.filter(Char::isDigit).take(6)) },
+        value = value, onValueChange = { onChange(it.filter(Char::isDigit).take(maxLen)) },
         label = { Text(label) }, modifier = modifier,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true
